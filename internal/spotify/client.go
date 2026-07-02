@@ -1,4 +1,4 @@
-package cmd
+package spotify
 
 import (
 	"encoding/json"
@@ -8,16 +8,32 @@ import (
 	"net/http"
 )
 
+// SpotifyClient defines the interface for making Spotify API requests
+type SpotifyClient interface {
+	MakeAPIRequest(token string, url string) (map[string]interface{}, error)
+}
+
+// client is the concrete implementation of SpotifyClient
+type client struct {
+	httpClient *http.Client
+}
+
+// NewClient creates a new SpotifyClient
+func NewClient() SpotifyClient {
+	return &client{
+		httpClient: &http.Client{},
+	}
+}
+
 // MakeAPIRequest makes a GET request to the Spotify API and returns the response or an error
-func MakeAPIRequest(token string, url string) (map[string]interface{}, error) {
+func (c *client) MakeAPIRequest(token string, url string) (map[string]interface{}, error) {
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
 
-	client := &http.Client{}
-	resp, err := client.Do(req)
+	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to make API request: %w", err)
 	}
