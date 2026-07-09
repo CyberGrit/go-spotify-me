@@ -6,9 +6,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
-	"strings"
 	"sync"
 	"time"
 
@@ -39,48 +37,24 @@ func Login() error {
 		return fmt.Errorf("failed to get client ID: %w", err)
 	}
 
+	tokenStore := auth.NewOSTokenStore()
 	//nolint:gosec // G101: false positive - these are public API URLs, not credentials
 	authConfig := auth.AuthConfig{
 		RedirectURI: "http://127.0.0.1:9000/callback",
 		AuthURL:     "https://accounts.spotify.com/authorize",
 		TokenURL:    "https://accounts.spotify.com/api/token",
 		ClientID:    clientID,
+		TokenStore:  tokenStore,
 	}
 
-	_, isValid := auth.GetValidAccessToken()
+	_, isValid := tokenStore.GetValidAccessToken()
 	if isValid {
 		return nil
 	}
 
-	// Check for refresh token in the keyring
-	refreshToken, err := keyring.Get("go-spotify-me-cli", "refresh_token")
+	refreshToken, err := tokenStore.GetRefreshToken()
 	if err != nil {
-		logger.Debug("Refresh token not found in keyring", zap.Error(err))
-
-		// Check for refresh token in the hidden file
-		homeDir, err := os.UserHomeDir()
-		if err != nil {
-			logger.Fatal("Failed to get user home directory", zap.Error(err))
-		}
-
-		filePath := filepath.Join(homeDir, ".go-spotify-me-cli")
-
-		// Validate that the filePath is within the user's home directory
-		if !strings.HasPrefix(filePath, homeDir) {
-			logger.Fatal("Invalid file path", zap.String("filePath", filePath))
-		}
-
-		// Attempt to read the file
-		data, err := os.ReadFile(filePath)
-		if err == nil {
-			lines := strings.Split(string(data), "\n")
-			for _, line := range lines {
-				if strings.HasPrefix(line, "refresh_token=") {
-					refreshToken = strings.TrimPrefix(line, "refresh_token=")
-					break
-				}
-			}
-		}
+		logger.Debug("Failed to get refresh token", zap.Error(err))
 	}
 
 	// If a refresh token is found, try to refresh the access token
